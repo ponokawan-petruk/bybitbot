@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bybit V5 BTC Perpetual Trading Bot Dashboard</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS with Cache Buster -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=7.0">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Top Header Navigation -->
+        <header class="top-header">
+            <div class="header-brand">
+                <i class="fa-solid fa-robot brand-icon"></i>
+                <div class="brand-text">
+                    <h1>BYBIT BTC <span>PERPETUAL BOT</span></h1>
+                    <p class="subtitle">EMA + RSI + Volatility Index + Volume Ratio</p>
+                </div>
+            </div>
+
+            <div class="header-status">
+                <!-- Donation to Developer Button -->
+                <button class="btn btn-donate" id="openDonateModalBtn">
+                    <i class="fa-solid fa-heart"></i> <span>Donation to Developer</span>
+                </button>
+
+                <!-- Connect Account Button -->
+                <button class="btn btn-connect" id="openApiModalBtn">
+                    <i class="fa-solid fa-key"></i> <span id="connectBtnText">Connect API Key</span>
+                </button>
+
+                <div class="status-card">
+                    <span class="status-indicator" id="botStatusDot"></span>
+                    <span class="status-label" id="botStatusText">STOPPED</span>
+                </div>
+
+                <!-- Dual Wallet Balance Display (USDT & USDC) -->
+                <div class="balance-card">
+                    <span class="balance-title">WALLET BALANCE</span>
+                    <span class="balance-value" id="walletBalance">
+                        <span id="walletUsdt">$0.00 <small>USDT</small></span>
+                        <span class="balance-sep">|</span>
+                        <span id="walletUsdc">$0.00 <small>USDC</small></span>
+                    </span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Dashboard Grid -->
+        <main class="dashboard-grid">
+            <!-- Left Sidebar: Control Panel (Auto-Locks on Start) -->
+            <aside class="panel control-panel">
+                <div class="panel-header">
+                    <h2><i class="fa-solid fa-sliders"></i> Control Panel</h2>
+                </div>
+                
+                <div class="panel-body">
+                    <!-- Auto-Lock Status Banner -->
+                    <div class="lock-banner" id="settingsLockBanner" style="display: none;">
+                        <i class="fa-solid fa-lock"></i>
+                        <span><strong>SETTINGS LOCKED</strong> (Bot Running). Stop bot to make changes.</span>
+                    </div>
+
+                    <!-- Start / Stop Button -->
+                    <button class="btn btn-start" id="toggleBotBtn">
+                        <i class="fa-solid fa-play"></i> START BOT
+                    </button>
+
+                    <hr class="divider">
+
+                    <!-- Control Inputs Container (Auto-Applies on edit when stopped, Auto-Locks when running) -->
+                    <div id="controlInputsGroup">
+                        <!-- Trading Pair Selector -->
+                        <div class="form-group">
+                            <label for="symbolSelect"><i class="fa-solid fa-coins"></i> Bybit Perpetual Pair</label>
+                            <select id="symbolSelect" class="form-control auto-save">
+                                <option value="BTCUSDT" selected>BTC/USDT Perpetual</option>
+                                <option value="BTCUSDC">BTC/USDC Perpetual</option>
+                            </select>
+                        </div>
+
+                        <!-- Timeframe Selector -->
+                        <div class="form-group">
+                            <label for="timeframeSelect"><i class="fa-solid fa-clock"></i> Kline Timeframe</label>
+                            <select id="timeframeSelect" class="form-control auto-save">
+                                <option value="1">1 Minute</option>
+                                <option value="5">5 Minutes</option>
+                                <option value="15" selected>15 Minutes</option>
+                                <option value="60">1 Hour</option>
+                                <option value="D">1 Day</option>
+                            </select>
+                        </div>
+
+                        <!-- Scan Session Interval Selector -->
+                        <div class="form-group">
+                            <label for="scanIntervalSelect"><i class="fa-solid fa-arrows-rotate"></i> Scan Session Interval</label>
+                            <select id="scanIntervalSelect" class="form-control auto-save">
+                                <option value="10" selected>Every 10 Seconds</option>
+                                <option value="40">Every 40 Seconds</option>
+                                <option value="60">Every 60 Seconds</option>
+                            </select>
+                        </div>
+
+                        <!-- Fixed Trade Amount ($) -->
+                        <div class="form-group">
+                            <label for="tradeAmountSelect"><i class="fa-solid fa-sack-dollar"></i> Trade Entry Amount ($)</label>
+                            <select id="tradeAmountSelect" class="form-control auto-save">
+                                <option value="1">$1 USDT / USDC</option>
+                                <option value="5">$5 USDT / USDC</option>
+                                <option value="10" selected>$10 USDT / USDC</option>
+                                <option value="100">$100 USDT / USDC</option>
+                                <option value="1000">$1,000 USDT / USDC</option>
+                            </select>
+                        </div>
+
+                        <!-- Leverage Slider -->
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label><i class="fa-solid fa-bolt"></i> Leverage</label>
+                                <span class="slider-value" id="leverageVal">10x</span>
+                            </div>
+                            <input type="range" id="leverageSlider" min="1" max="50" value="10" class="form-range auto-save">
+                        </div>
+
+                        <hr class="divider">
+
+                        <!-- Strategy Technical Parameter Tuning Section -->
+                        <div class="strategy-tuning-box">
+                            <div class="tuning-title"><i class="fa-solid fa-gears"></i> Strategy Parameter Tuning</div>
+                            
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="emaFastInput">Fast EMA</label>
+                                    <input type="number" id="emaFastInput" class="form-control auto-save" value="9" min="2" max="50">
+                                </div>
+                                <div class="form-group">
+                                    <label for="emaSlowInput">Slow EMA</label>
+                                    <input type="number" id="emaSlowInput" class="form-control auto-save" value="21" min="10" max="200">
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="rsiOversoldInput">RSI Oversold</label>
+                                    <input type="text" id="rsiOversoldInput" class="form-control auto-save" value="35.0">
+                                </div>
+                                <div class="form-group">
+                                    <label for="rsiOverboughtInput">RSI Overbought</label>
+                                    <input type="text" id="rsiOverboughtInput" class="form-control auto-save" value="65.0">
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="volIdxInput">Min Volatility %</label>
+                                    <input type="text" id="volIdxInput" class="form-control auto-save" value="0.10">
+                                </div>
+                                <div class="form-group">
+                                    <label for="volRatioInput">Min Vol Ratio</label>
+                                    <input type="text" id="volRatioInput" class="form-control auto-save" value="1.10">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Center Content Area -->
+            <section class="main-content">
+                <!-- Top 4 Gauge Indicator Summary Cards -->
+                <div class="metrics-summary-grid">
+                    <!-- Gauge 1: Current Signal -->
+                    <div class="gauge-card" id="signalGaugeCard">
+                        <div class="gauge-header">CURRENT SIGNAL</div>
+                        <div class="gauge-value signal-neutral" id="gaugeSignal">NEUTRAL</div>
+                        <div class="gauge-sub" id="gaugeSignalSub">EMA + RSI + Volatility + Volume</div>
+                    </div>
+
+                    <!-- Gauge 2: Volatility Index -->
+                    <div class="gauge-card">
+                        <div class="gauge-header">VOLATILITY INDEX</div>
+                        <div class="gauge-value" id="gaugeVolIdx">0.00%</div>
+                        <div class="gauge-sub" id="gaugeVolIdxSub">Min Threshold: 0.10%</div>
+                    </div>
+
+                    <!-- Gauge 3: RSI (14) -->
+                    <div class="gauge-card">
+                        <div class="gauge-header">RSI (14)</div>
+                        <div class="gauge-value" id="gaugeRsi">50.0</div>
+                        <div class="gauge-sub" id="gaugeRsiSub">Valid Zone: 35 - 65</div>
+                    </div>
+
+                    <!-- Gauge 4: Volume Ratio -->
+                    <div class="gauge-card">
+                        <div class="gauge-header">VOLUME RATIO (vs 20SMA)</div>
+                        <div class="gauge-value" id="gaugeVolRatio">1.00x</div>
+                        <div class="gauge-sub" id="gaugeVolRatioSub">Required: >= 1.10x</div>
+                    </div>
+                </div>
+
+                <!-- Live Scanning Report Panel -->
+                <div class="panel report-panel">
+                    <div class="panel-header">
+                        <h2><i class="fa-solid fa-magnifying-glass-chart"></i> Live Market Scanning Report</h2>
+                        <span class="report-timestamp" id="reportTime">Last Scan: Never</span>
+                    </div>
+
+                    <div class="panel-body">
+                        <!-- Decision Banner -->
+                        <div class="decision-banner" id="decisionBanner">
+                            <div class="decision-header">
+                                <span class="decision-tag" id="decisionTag">PASS - NEUTRAL</span>
+                                <span class="decision-symbol" id="reportSymbolLabel">BTCUSDT 15m (Scan: 10s | Trade Margin: $10)</span>
+                            </div>
+                            <p class="decision-reason" id="decisionReason">Start bot to begin scanning sessions.</p>
+                        </div>
+
+                        <!-- 4-Indicator Checklist Grid -->
+                        <div class="report-grid">
+                            <!-- Check 1: EMA Trend -->
+                            <div class="report-check-card" id="emaCheckCard">
+                                <div class="check-header">
+                                    <span><i class="fa-solid fa-chart-line"></i> EMA Trend (<span id="reportEmaFastLabel">9</span> vs <span id="reportEmaSlowLabel">21</span>)</span>
+                                    <span class="status-pill" id="emaPill">PENDING</span>
+                                </div>
+                                <div class="check-body">
+                                    <div class="metric-row"><span>Fast EMA:</span> <strong id="reportEmaFast">$0.00</strong></div>
+                                    <div class="metric-row"><span>Slow EMA:</span> <strong id="reportEmaSlow">$0.00</strong></div>
+                                </div>
+                            </div>
+
+                            <!-- Check 2: RSI Zone -->
+                            <div class="report-check-card" id="rsiCheckCard">
+                                <div class="check-header">
+                                    <span><i class="fa-solid fa-wave-square"></i> RSI Momentum</span>
+                                    <span class="status-pill" id="rsiPill">PENDING</span>
+                                </div>
+                                <div class="check-body">
+                                    <div class="metric-row"><span>RSI Value:</span> <strong id="reportRsi">50.0</strong></div>
+                                    <div class="metric-row"><span>Target Zone:</span> <strong id="reportRsiZone">35 - 65</strong></div>
+                                </div>
+                            </div>
+
+                            <!-- Check 3: Volatility Index -->
+                            <div class="report-check-card" id="volIdxCheckCard">
+                                <div class="check-header">
+                                    <span><i class="fa-solid fa-bolt"></i> Volatility Index</span>
+                                    <span class="status-pill" id="volIdxPill">PENDING</span>
+                                </div>
+                                <div class="check-body">
+                                    <div class="metric-row"><span>Volatility %:</span> <strong id="reportVolIdx">0.00%</strong></div>
+                                    <div class="metric-row"><span>Min Required:</span> <strong id="reportMinVolIdx">0.10%</strong></div>
+                                </div>
+                            </div>
+
+                            <!-- Check 4: Volume Expansion -->
+                            <div class="report-check-card" id="volRatioCheckCard">
+                                <div class="check-header">
+                                    <span><i class="fa-solid fa-bars-staggered"></i> Volume Ratio</span>
+                                    <span class="status-pill" id="volRatioPill">PENDING</span>
+                                </div>
+                                <div class="check-body">
+                                    <div class="metric-row"><span>Volume Ratio:</span> <strong id="reportVolRatio">1.00x</strong></div>
+                                    <div class="metric-row"><span>Min Required:</span> <strong id="reportMinVolRatio">1.10x</strong></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Real-time Console Logs Container -->
+                <div class="panel logs-panel flex-expand">
+                    <div class="panel-header">
+                        <h2><i class="fa-solid fa-terminal"></i> Live Execution Terminal</h2>
+                    </div>
+                    <div class="panel-body">
+                        <div class="console-output" id="consoleOutput">
+                            <div class="log-entry info">
+                                <span class="log-time">[System]</span>
+                                <span class="log-msg">Bybit Perpetual Trading Bot Ready. Click START BOT to begin scanning.</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Simplified 3-Condition API Connection Modal -->
+    <div class="modal-overlay" id="apiModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-key"></i> Connect Bybit Account</h3>
+                <button class="modal-close" id="closeApiModalBtn">&times;</button>
+            </div>
+            
+            <div class="modal-body">
+                <div id="modalAlert" class="alert alert-info" style="display: none;"></div>
+
+                <!-- Condition 1: Bybit Account UID -->
+                <div class="form-group">
+                    <label for="modalUid"><i class="fa-solid fa-user-gear"></i> Bybit Account UID Number</label>
+                    <input type="text" id="modalUid" class="form-control" placeholder="Enter your Bybit Account UID (e.g. 578070257)">
+                </div>
+
+                <!-- Condition 2: Bybit API Key -->
+                <div class="form-group">
+                    <label for="modalApiKey"><i class="fa-solid fa-id-card"></i> Bybit API Key</label>
+                    <input type="text" id="modalApiKey" class="form-control" placeholder="Enter your Bybit API Key">
+                </div>
+
+                <!-- Condition 3: Bybit API Secret -->
+                <div class="form-group">
+                    <label for="modalApiSecret"><i class="fa-solid fa-lock"></i> Bybit API Secret</label>
+                    <input type="password" id="modalApiSecret" class="form-control" placeholder="Enter your Bybit API Secret">
+                </div>
+
+                <div class="modal-notice">
+                    <i class="fa-solid fa-shield-cat"></i> Enter all 3 conditions to connect. Your API secret is used locally to sign requests to Bybit. Never grant Withdrawal permissions!
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="modalDisconnectBtn" style="display: none;">Disconnect Account</button>
+                <button class="btn btn-start" id="modalConnectBtn">Connect & Verify Account</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Developer Donation Modal -->
+    <div class="modal-overlay" id="donateModal">
+        <div class="modal-card donate-card">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-hand-holding-heart"></i> Send XRP to Developer</h3>
+                <button class="modal-close" id="closeDonateModalBtn">&times;</button>
+            </div>
+            
+            <div class="modal-body text-center">
+                <p class="donate-tagline">Thank you for supporting the development of this Bybit Trading Bot!</p>
+                
+                <!-- Auto-Generated XRP QR Code Container -->
+                <div class="qr-container">
+                    <img src="{{ url_for('static', filename='img/xrp_qr.png') }}?v=1.0" alt="XRP Donation QR Code" class="qr-image" id="xrpQrImage">
+                </div>
+
+                <!-- XRP Deposit Address Field with Copy Button -->
+                <div class="address-box">
+                    <label class="address-label"><i class="fa-solid fa-wallet"></i> Developer XRP Deposit Address</label>
+                    <div class="address-input-group">
+                        <input type="text" id="xrpAddressInput" class="form-control address-field" value="rLGGUVtK3EEnb4aDqKX3GdavFRFY6QhmuF" readonly>
+                        <button class="btn btn-copy" id="copyXrpAddressBtn">
+                            <i class="fa-solid fa-copy"></i> <span id="copyBtnText">Copy</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="modal-notice donate-notice">
+                    <i class="fa-solid fa-circle-info"></i> Scan QR code with any XRP wallet app or click Copy to copy the address.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Dashboard Controller with Cache Buster -->
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}?v=7.0"></script>
+</body>
+</html>
